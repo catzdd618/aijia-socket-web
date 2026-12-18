@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>移动爱家 · 智能插座</title>
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--text:#1c2430;--muted:#6b7686;--line:#e3e8ee;
+--accent:#0a7d4f;--accent2:#e7f4ee;--danger:#c0392b;--warn:#b7791f}
+@media(prefers-color-scheme:dark){:root{--bg:#12161c;--card:#1b212b;--text:#e8edf3;
+--muted:#93a0b3;--line:#2a323f;--accent:#2fbf82;--accent2:#173327}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);
+font:15px/1.55 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+.wrap{max-width:860px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:21px;margin:6px 0 2px}.sub{color:var(--muted);font-size:13px;margin-bottom:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;
+padding:16px;margin-bottom:14px}
+label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+input,select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;
+background:var(--bg);color:var(--text);font-size:15px}
+.row{display:flex;gap:10px}.row>*{flex:1}
+button{border:0;border-radius:10px;padding:10px 16px;font-size:15px;cursor:pointer;
+background:var(--accent2);color:var(--accent);font-weight:600}
+button.primary{background:var(--accent);color:#fff}
+button.ghost{background:transparent;color:var(--muted);border:1px solid var(--line)}
+button.danger{background:transparent;color:var(--danger);border:1px solid var(--line)}
+button:disabled{opacity:.45;cursor:default}
+.btns{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+.msg{margin-top:12px;font-size:14px;min-height:1.2em}
+.msg.err{color:var(--danger)}.msg.ok{color:var(--accent)}
+.dev-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.dev-name{font-size:17px;font-weight:700}
+.badge{font-size:12px;padding:2px 9px;border-radius:99px;background:var(--accent2);color:var(--accent)}
+.badge.off{background:var(--bg);color:var(--muted)}
+.readings{color:var(--muted);font-size:13px;margin:6px 0 2px}
+.chan{display:flex;justify-content:space-between;align-items:center;padding:10px 0;
+border-top:1px solid var(--line)}
+.switch{position:relative;width:56px;height:32px;border-radius:99px;background:var(--line);
+border:0;padding:0;flex:none}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;
+border-radius:50%;background:#fff;transition:.18s;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.switch.on{background:var(--accent)}.switch.on::after{left:27px}
+.timer{display:flex;justify-content:space-between;align-items:center;gap:8px;
+padding:8px 0;border-top:1px solid var(--line);font-size:14px}
+.timer .ops{display:flex;gap:8px}.timer button{padding:5px 12px;font-size:13px}
+details{margin-top:8px}summary{cursor:pointer;color:var(--accent);font-size:14px;padding:6px 0}
+.hidden{display:none}.topbar{display:flex;justify-content:space-between;align-items:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>移动爱家 · 智能插座</h1>
+  <div class="sub">网页版控制与 API 服务 · 登录凭证只保存在本机服务器（加密存储）</div>
+
+  <div class="card" id="keyCard">
+    <div style="font-weight:700">第一步：输入本服务的 API Key</div>
+    <label>API Key（启动时设置或自动生成的那个，不是移动账号密码）</label>
+    <input id="apiKey" type="password" autocomplete="off" placeholder="X-API-Key">
+    <div class="btns"><button class="primary" id="btnKey">确认</button></div>
+    <div class="msg" id="keyMsg"></div>
+  </div>
+
+  <div class="card hidden" id="loginCard">
+    <div style="font-weight:700">第二步：移动爱家账号短信登录</div>
+    <label>手机号</label>
+    <input id="phone" inputmode="numeric" maxlength="11" placeholder="移动爱家账号手机号">
+    <label>短信验证码</label>
+    <div class="row">
+      <input id="code" inputmode="numeric" placeholder="验证码">
+      <button id="btnSend" style="flex:0 0 132px">获取验证码</button>
+    </div>
+    <div class="btns"><button class="primary" id="btnLogin">登录</button></div>
+    <div class="msg" id="loginMsg"></div>
+  </div>
+
+  <div id="mainArea" class="hidden">
+    <div class="card topbar">
+      <div id="accountInfo">已登录</div>
+      <div class="btns" style="margin:0">
+        <button id="btnRefresh">刷新</button>
+        <button class="ghost" id="btnLogout">退出账号</button>
+      </div>
+    </div>
+    <div class="msg" id="mainMsg"></div>
+    <div id="devices"></div>
+  </div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+let apiKey=sessionStorage.getItem('aijia_api_key')||'';
+if(apiKey)$('apiKey').value=apiKey;
+
+async function api(method,path,body){
+  const r=await fetch(path,{method,headers:{'Content-Type':'application/json','X-API-Key':apiKey},
+    body:body===undefined?undefined:JSON.stringify(body)});
+  const j=await r.json().catch(()=>({ok:false,error:'响应解析失败'}));
+  if(!j.ok)throw new Error(j.error||('HTTP '+r.status));
+  return j.data;
+}
+function setMsg(id,text,ok){const e=$(id);e.textContent=text||'';
+  e.className='msg '+(text?(ok?'ok':'err'):'');}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>(
+  {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+
+async function afterKey(){
+  const st=await api('GET','/api/auth/status');
+  $('keyCard').classList.add('hidden');
+  if(st.loggedIn){$('loginCard').classList.add('hidden');
+    $('mainArea').classList.remove('hidden');
+    $('accountInfo').textContent='已登录：'+st.phone;
+    loadDevices();
+  }else{$('loginCard').classList.remove('hidden');}
+}
+$('btnKey').onclick=async()=>{
+  apiKey=$('apiKey').value.trim();
+  if(!apiKey)return setMsg('keyMsg','请输入 API Key');
+  try{await api('GET','/api/auth/status');
+    sessionStorage.setItem('aijia_api_key',apiKey);setMsg('keyMsg','');
+    afterKey();
+  }catch(e){setMsg('keyMsg',e.message);}
+};
+let countdown=0;
+$('btnSend').onclick=async()=>{
+  const phone=$('phone').value.trim();
+  $('btnSend').disabled=true;setMsg('loginMsg','正在通过网页版验证并发送验证码…',true);
+  try{await api('POST','/api/auth/send-sms',{phone});
+    setMsg('loginMsg','验证码已发送到 '+phone,true);
+    countdown=60;const t=setInterval(()=>{countdown--;
+      $('btnSend').textContent=countdown>0?('重新发送('+countdown+')'):'获取验证码';
+      if(countdown<=0){clearInterval(t);$('btnSend').disabled=false;}},1000);
+  }catch(e){setMsg('loginMsg',e.message);$('btnSend').disabled=false;}
+};
+$('btnLogin').onclick=async()=>{
+  $('btnLogin').disabled=true;setMsg('loginMsg','正在登录…',true);
+  try{await api('POST','/api/auth/login',
+      {phone:$('phone').value.trim(),code:$('code').value.trim()});
+    setMsg('loginMsg','登录成功',true);afterKey();
+  }catch(e){setMsg('loginMsg',e.message);}
+  $('btnLogin').disabled=false;
+};
+$('btnLogout').onclick=async()=>{
+  if(!confirm('退出后将清除服务器保存的登录凭证，下次需要重新短信登录。确定退出吗？'))return;
+  await api('POST','/api/auth/logout',{});
+  $('mainArea').classList.add('hidden');$('loginCard').classList.remove('hidden');
+};
+$('btnRefresh').onclick=()=>loadDevices();
+
+const READINGS=[['volts','电压','V'],['current','电流','A'],
+  ['power','功率','W'],['powerConsumption','用电','kWh']];
+
+async function loadDevices(){
+  setMsg('mainMsg','加载中…',true);
+  try{
+    const devs=await api('GET','/api/devices');
+    setMsg('mainMsg',devs.length?'':'没有找到智能插座，请确认账号下已绑定 AndLink 插座');
+    $('devices').innerHTML=devs.map(devHtml).join('');
+    devs.forEach(d=>{bindDevice(d);loadTimers(d.id);});
+  }catch(e){setMsg('mainMsg',e.message);}
+}
+function devHtml(d){
+  const r=READINGS.filter(([k])=>d.readings&&d.readings[k]!==undefined)
+    .map(([k,label,u])=>label+' '+esc(d.readings[k])+u).join(' · ');
+  const chans=(d.channels||[]).map(c=>
+    '<div class="chan"><span>'+esc(c.label)+
+    ' <span style="color:var(--muted)">'+(c.on?'已开启':'已关闭')+'</span></span>'+
+    '<button class="switch'+(c.on?' on':'')+'" data-dev="'+esc(d.id)+
+    '" data-name="'+esc(c.name)+'" data-index="'+c.index+
+    '" data-on="'+(c.on?'1':'0')+'" '+(d.connected?'':'disabled')+
+    ' aria-label="开关"></button></div>').join('');
+  return '<div class="card"><div class="dev-head"><span class="dev-name">'+
+    esc(d.name)+'</span><span class="badge'+(d.connected?'':' off')+'">'+
+    (d.connected?'● 在线':'○ 离线')+'</span></div>'+
+    (r?'<div class="readings">'+r+'</div>':'')+
+    (d.model?'<div class="readings">型号 '+esc(d.model)+'</div>':'')+
+    chans+
+    '<details><summary>定时与倒计时</summary>'+
+    '<div id="timers-'+esc(d.id)+'">加载中…</div>'+
+    '<label>新增定时</label><div class="row">'+
+    '<input type="time" id="t-time-'+esc(d.id)+'">'+
+    '<select id="t-repeat-'+esc(d.id)+'"><option value="daily">每天</option>'+
+    '<option value="weekday">工作日</option><option value="weekend">周末</option>'+
+    '<option value="once">仅一次</option></select>'+
+    '<select id="t-on-'+esc(d.id)+'"><option value="1">到点开启</option>'+
+    '<option value="0">到点关闭</option></select></div>'+
+    '<div class="btns"><button data-addtimer="'+esc(d.id)+'">添加定时</button></div>'+
+    '<label>倒计时（分钟后）</label><div class="row">'+
+    '<input type="number" min="1" id="cd-min-'+esc(d.id)+'" placeholder="例如 30">'+
+    '<select id="cd-on-'+esc(d.id)+'"><option value="0">到点关闭</option>'+
+    '<option value="1">到点开启</option></select></div>'+
+    '<div class="btns"><button data-countdown="'+esc(d.id)+'">开始倒计时</button></div>'+
+    '<div class="readings">定时保存在移动爱家云端，与官方 App 同步，手机关机也会按点执行。</div>'+
+    '</details></div>';
+}
+function bindDevice(d){
+  document.querySelectorAll('.switch[data-dev="'+CSS.escape(d.id)+'"]')
+    .forEach(btn=>btn.onclick=async()=>{
+      btn.disabled=true;
+      try{await api('POST','/api/devices/'+encodeURIComponent(d.id)+'/power',
+        {on:btn.dataset.on!=='1',paramName:btn.dataset.name,
+         index:Number(btn.dataset.index)});
+        setTimeout(loadDevices,600);
+      }catch(e){setMsg('mainMsg',e.message);btn.disabled=false;}
+    });
+  const add=document.querySelector('[data-addtimer="'+CSS.escape(d.id)+'"]');
+  if(add)add.onclick=async()=>{
+    const time=$('t-time-'+d.id).value;
+    if(!time)return setMsg('mainMsg','请先选时间');
+    try{await api('POST','/api/devices/'+encodeURIComponent(d.id)+'/timers',
+      {time,repeat:$('t-repeat-'+d.id).value,on:$('t-on-'+d.id).value==='1'});
+      loadTimers(d.id);setMsg('mainMsg','定时已创建',true);
+    }catch(e){setMsg('mainMsg',e.message);}
+  };
+  const cd=document.querySelector('[data-countdown="'+CSS.escape(d.id)+'"]');
+  if(cd)cd.onclick=async()=>{
+    const minutes=Number($('cd-min-'+d.id).value);
+    if(!minutes||minutes<=0)return setMsg('mainMsg','请输入大于 0 的分钟数');
+    try{await api('POST','/api/devices/'+encodeURIComponent(d.id)+'/countdown',
+      {minutes,on:$('cd-on-'+d.id).value==='1'});
+      loadTimers(d.id);setMsg('mainMsg','倒计时已保存到云端定时',true);
+    }catch(e){setMsg('mainMsg',e.message);}
+  };
+}
+async function loadTimers(devId){
+  const box=$('timers-'+devId);if(!box)return;
+  try{
+    const tasks=await api('GET','/api/devices/'+encodeURIComponent(devId)+'/timers');
+    box.innerHTML=tasks.length?tasks.map(t=>
+      '<div class="timer"><span>'+esc(t.describe)+' · '+(t.on?'开启':'关闭')+
+      (t.enabled?'':'（已停用）')+'</span><span class="ops">'+
+      '<button data-toggle="'+t.id+'" data-en="'+(t.enabled?'1':'0')+'">'+
+      (t.enabled?'停用':'启用')+'</button>'+
+      '<button class="danger" data-del="'+t.id+'">删除</button></span></div>'
+    ).join(''):'<div class="readings">还没有定时任务</div>';
+    box.querySelectorAll('[data-toggle]').forEach(b=>b.onclick=async()=>{
+      try{await api('PUT','/api/timers/'+b.dataset.toggle+'/status',
+        {enabled:b.dataset.en!=='1'});loadTimers(devId);}
+      catch(e){setMsg('mainMsg',e.message);}});
+    box.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{
+      if(!confirm('确认删除这个定时？'))return;
+      try{await api('DELETE','/api/timers/'+b.dataset.del);loadTimers(devId);}
+      catch(e){setMsg('mainMsg',e.message);}});
+  }catch(e){box.innerHTML='<div class="readings">定时加载失败：'+esc(e.message)+'</div>';}
+}
+if(apiKey){afterKey().catch(()=>{});}
+</script>
+</body>
+</html>
