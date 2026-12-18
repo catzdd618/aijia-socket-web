@@ -1,19 +1,22 @@
 # 移动爱家智能插座 · 网页版 + API
 
 把移动爱家（原和家亲）AndLink 智能插座的控制搬到网页上，并提供可调用的
-HTTP REST API。有 Python 与 Go 两个实现，功能与接口完全一致，
-任选其一运行即可：Python 版纯标准库、**不需要 pip 安装任何包**，
-Python 3.9+ 即可；Go 版是单个二进制文件，不需要装任何运行时。
+HTTP REST API。推荐使用 Go 版：单个二进制文件，不需要装任何运行时。
+另有 Python 实现作为备选，功能与接口完全一致，任选其一运行即可。
 
 功能：手机号+短信验证码登录（滑块图形验证码自动求解）、插座列表、
 多插孔逐个开关、在线状态、电压/电流/功率/用电量、设备详情、
 云端定时（与官方 App 同步）、倒计时。
 
-## 快速开始
+## 快速开始（Go 版，推荐）
+
+源码在 `go/` 目录（`main.go` + 内嵌网页 `index.html`），只用 Go 标准库，
+无第三方依赖。构建并运行：
 
 ```bash
-cd aijia-socket-web
-AIJIA_API_KEY=换成你自己的长随机密钥 python3 server.py
+cd aijia-socket-web/go
+go build -trimpath -ldflags='-s -w' -o aijia-socket-web .
+AIJIA_API_KEY=换成你自己的长随机密钥 ./aijia-socket-web
 # 打开 http://127.0.0.1:8765/
 ```
 
@@ -22,7 +25,16 @@ AIJIA_API_KEY=换成你自己的长随机密钥 python3 server.py
 - 网页上先填 API Key，再用移动爱家账号手机号收短信验证码登录。
   登录走和家亲网页版通道，不会把官方 App 顶下线。
 - 可选环境变量：`HOST`（默认 `127.0.0.1`）、`PORT`（默认 `8765`）、
-  `AIJIA_DATA_DIR`（默认项目下 `data/`）。
+  `AIJIA_DATA_DIR`（不设时默认用可执行文件旁的 `data/` 目录）。
+- 编译出的二进制不要提交进仓库（已在 `.gitignore` 忽略 `go/dist/`），
+  需要时在目标机器或本地重新构建即可。
+
+交叉编译到其他平台（例如给 ARM 路由器/小主机或 Windows）：
+
+```bash
+GOOS=linux   GOARCH=arm64 go build -trimpath -ldflags='-s -w' -o dist/aijia-socket-web-linux-arm64 .
+GOOS=windows GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o dist/aijia-socket-web-windows-amd64.exe .
+```
 
 常驻运行（systemd 示例）：
 
@@ -35,7 +47,7 @@ After=network.target
 WorkingDirectory=/opt/aijia-socket-web
 Environment=AIJIA_API_KEY=换成你自己的长随机密钥
 Environment=TZ=Asia/Shanghai
-ExecStart=/usr/bin/python3 server.py
+ExecStart=/opt/aijia-socket-web/aijia-socket-web
 Restart=on-failure
 User=aijia
 
@@ -46,36 +58,20 @@ WantedBy=multi-user.target
 注意时区：定时/倒计时按服务器本地时间生成，请确保服务器时区是
 `Asia/Shanghai`（或如上设置 `TZ`）。
 
+## Python 版（备选）
 
-## Go 版
-
-源码在 `go/` 目录（`main.go` + 内嵌网页 `index.html`），只用 Go 标准库，
-无第三方依赖。自己构建：
+纯标准库、**不需要 pip 安装任何包**，Python 3.9+ 即可：
 
 ```bash
-cd go
-go build -trimpath -ldflags='-s -w' -o aijia-socket-web .
-AIJIA_API_KEY=换成你自己的长随机密钥 ./aijia-socket-web
+cd aijia-socket-web
+AIJIA_API_KEY=换成你自己的长随机密钥 python3 server.py
 # 打开 http://127.0.0.1:8765/
 ```
 
-交叉编译到其他平台（例如给 ARM 路由器/小主机或 Windows）：
-
-```bash
-GOOS=linux   GOARCH=arm64 go build -trimpath -ldflags='-s -w' -o dist/aijia-socket-web-linux-arm64 .
-GOOS=windows GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o dist/aijia-socket-web-windows-amd64.exe .
-```
-
-说明：
-
-- 环境变量与 Python 版相同：`AIJIA_API_KEY`、`HOST`、`PORT`、
-  `AIJIA_DATA_DIR`。不设 `AIJIA_DATA_DIR` 时，Go 版默认用可执行文件旁的
-  `data/` 目录。
-- 凭据文件格式与 Python 版兼容：同一个 `data/` 目录、同一个 API Key，
-  两个版本可以互换运行，不需要重新短信登录。
-- 编译出的二进制不要提交进仓库（已在 `.gitignore` 忽略 `go/dist/`），
-  需要时在目标机器或本地重新构建即可。
-- systemd 部署时把 `ExecStart` 换成二进制路径即可，其余同上。
+环境变量与 Go 版相同（`AIJIA_DATA_DIR` 不设时默认项目下 `data/`）。
+凭据文件格式与 Go 版兼容：同一个 `data/` 目录、同一个 API Key，
+两个版本可以互换运行，不需要重新短信登录。
+systemd 部署时把 `ExecStart` 换成 `/usr/bin/python3 server.py` 即可，其余同上。
 
 ## API 文档
 
