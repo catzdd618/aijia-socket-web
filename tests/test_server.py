@@ -185,9 +185,9 @@ class TestProtocol(unittest.TestCase):
         self.client.control("k", "dev1", "outletStatus", 1, True)
         body = self.transport.calls[-1][3]
         self.assertEqual(body, {"deviceId": "dev1", "parameters": {"param": [
-            {"name": "outletStatus", "index": 1, "content": True}]}})
+            {"name": "outletStatus", "index": 1, "content": "1"}]}})
 
-        tasks = self.client.list_time_tasks("k", "dev1")
+        self.client.control("k", "dev1", "outletStatus", 0, True); self.assertEqual(self.transport.calls[-1][3]["parameters"]["param"][0], {"name": "outletStatus", "content": "1"}); self.client.control("k", "dev1", "outletStatus", None, False); self.assertEqual(self.transport.calls[-1][3]["parameters"]["param"][0], {"name": "outletStatus", "content": "0"}); tasks = self.client.list_time_tasks("k", "dev1")
         self.assertEqual(tasks[0]["describe"], "22:30 工作日")
         self.assertFalse(tasks[0]["on"])
 
