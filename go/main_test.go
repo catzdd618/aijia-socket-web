@@ -282,11 +282,11 @@ func TestControlAndTimersPayload(t *testing.T) {
 	params := asMap(body["parameters"])["param"].([]any)
 	param := asMap(params[0])
 	if body["deviceId"] != "dev1" || param["name"] != "outletStatus" ||
-		toInt(param["index"], -1) != 1 || param["content"] != true {
+		toInt(param["index"], -1) != 1 || param["content"] != "1" {
 		t.Fatalf("control 请求体不对: %v", body)
 	}
 
-	tasks, err := client.listTimeTasks("k", "dev1")
+	if err := client.control("k", "dev1", "outletStatus", 0, true); err != nil { t.Fatal(err) }; body = ft.calls[len(ft.calls)-1].payload; param = asMap(asMap(body["parameters"])["param"].([]any)[0]); if _, ok := param["index"]; ok || param["content"] != "1" { t.Fatalf("index=0 不应带 index 字段: %v", body) }; tasks, err := client.listTimeTasks("k", "dev1")
 	if err != nil {
 		t.Fatal(err)
 	}
