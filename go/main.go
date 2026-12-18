@@ -597,14 +597,14 @@ func (c *andlinkClient) getDetail(apiKey, deviceID string) (map[string]any, erro
 
 func (c *andlinkClient) control(apiKey, deviceID, paramName string, index int, on bool) error {
 	param := map[string]any{"name": paramName}
-	if paramName == "outletStatus" || index >= 0 {
+	if index > 0 { // index:0 时云端假成功但设备不执行，仅 index>0 才带 index
 		idx := index
 		if idx < 0 {
 			idx = 0
 		}
 		param["index"] = idx
 	}
-	param["content"] = on
+	content := "0"; if on { content = "1" }; param["content"] = content // content 须为字符串，bool true 不生效
 	body := map[string]any{
 		"deviceId":   deviceID,
 		"parameters": map[string]any{"param": []any{param}},
