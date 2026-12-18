@@ -478,9 +478,9 @@ class AndlinkClient:
 
     def control(self, api_key, device_id, param_name, index, on):
         param = {"name": param_name}
-        if param_name == "outletStatus" or (index is not None and index >= 0):
+        if index is not None and index > 0:  # index:0 时云端假成功但设备不执行，仅 index>0 才带 index
             param["index"] = max(index or 0, 0)
-        param["content"] = bool(on)
+        param["content"] = "1" if on else "0"  # content 须为字符串，bool true 不生效
         body = {"deviceId": device_id, "parameters": {"param": [param]}}
         resp = self._http("POST", _DEVICE_BASE + "/parameters/control",
                           self._auth(api_key), body)
